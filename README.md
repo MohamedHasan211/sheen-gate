@@ -1,12 +1,27 @@
 # sheen-gate
 
-The test harness for the Sheen package, and nothing else.
+**What this gate does not measure, first, before anything green:** it does not open a window. A
+GitHub Windows runner has no interactive desktop, so Sheen's window never presents a frame there,
+and nothing here proves that a window opens on a real machine, that moving between screens does not
+freeze, or that anything repaints. Those need a real desktop.
 
-It holds no source code. Each run downloads the package that is going to be sent, checks that
-every file the program needs is inside it, installs it into an empty folder on a real Windows
-machine, starts it, walks all eight screens through the real window, renders a six-second
-synthetic clip through the real pipeline, and runs the install line twice - once into an empty
-folder and once over an older version that already holds settings, a queue and models.
+What it does measure, on a real Windows machine, with no source in this repository:
+
+1. **The package downloads and is the package we meant to send.** Five parts joined, byte count and
+   sha256 checked against the values pinned in the workflow.
+2. **The package holds what the program needs.** Every path the code resolves beside the exe -
+   the exe, ffmpeg, ffprobe, the three fonts, the music manifest, version.json, README - is in the
+   archive, and `version.json` says the version we think it is.
+3. **It launches from an empty folder and stays up.** Fifteen seconds, no crash, no missing-file
+   message.
+4. **Every screen draws.** All eight screens are drawn headlessly through the same view code the
+   window uses, each to a real image, each under five seconds. This is the check that catches a
+   screen that hangs the thread which would draw it.
+5. **A real render.** The six-second synthetic clip is cut through the real pipeline with the
+   packaged ffmpeg: 1080x1920, three pieces, a non-empty mp4.
+6. **The install line, twice.** Once into an empty folder, once over an older version that already
+   holds `settings.json`, `state.json`, a queued item and a `models` folder. The exe that lands must
+   hash the same as the exe in the package, and all four of his files must survive.
 
 The clip in `tests/fixtures/` is a generated test pattern with tone bursts. It is not anyone's
-recording.
+recording. This repository holds no source code and no binaries; it downloads the package it tests.
