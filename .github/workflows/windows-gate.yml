@@ -152,11 +152,47 @@ jobs:
           Copy-Item $made.FullName $env:GITHUB_WORKSPACE\work\rendered -Force
           Write-Host "the pipeline made $($made.Count) file(s)"
 
+      # The line he is given, character for character: the same file, run twice. Once into an
+      # empty folder, once over an older install that already holds his settings, state, queue and
+      # models. If what is sent ever differs from what runs here, this step proves nothing.
       - name: the install line, twice
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & "$env:GITHUB_WORKSPACE\scripts\install-test.ps1" -Zip "work\sheen-$env:VERSION-windows.zip"
+          $line = Join-Path $env:GITHUB_WORKSPACE 'install-line.ps1'
+          $want = (Get-FileHash (Join-Path $env:package 'Sheen.exe') -Algorithm SHA256).Hash
+
+          $fresh = Join-Path $env:RUNNER_TEMP ('line-fresh-' + [guid]::NewGuid().ToString('N'))
+          $env:SHEEN_INSTALL_TO = $fresh
+          & $line
+          if (-not (Test-Path (Join-Path $fresh 'Sheen.exe'))) { throw 'the line left no Sheen.exe in an empty folder' }
+          foreach ($n in @('ffmpeg.exe','ffprobe.exe','version.json','fonts','music')) {
+            if (-not (Test-Path (Join-Path $fresh $n))) { throw "the line left no $n in an empty folder" }
+          }
+          if ((Get-FileHash (Join-Path $fresh 'Sheen.exe') -Algorithm SHA256).Hash -ne $want) {
+            throw 'the exe the line installed is not the exe in the package'
+          }
+          Write-Host 'case 1: an empty folder installs, and the exe that lands is the one in the package'
+
+          $old = Join-Path $env:RUNNER_TEMP ('line-old-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force $old | Out-Null
+          Set-Content (Join-Path $old 'Sheen.exe') 'an older version'
+          Set-Content (Join-Path $old 'settings.json') '{"marker":"his settings"}'
+          Set-Content (Join-Path $old 'state.json') '{"marker":"his state"}'
+          New-Item -ItemType Directory -Force (Join-Path $old 'queue') | Out-Null
+          Set-Content (Join-Path $old 'queue\one.json') '{"marker":"his queued video"}'
+          New-Item -ItemType Directory -Force (Join-Path $old 'models') | Out-Null
+          Set-Content (Join-Path $old 'models\model.bin') 'his model'
+          $env:SHEEN_INSTALL_TO = $old
+          & $line
+          if ((Get-FileHash (Join-Path $old 'Sheen.exe') -Algorithm SHA256).Hash -ne $want) { throw 'the line did not replace the older Sheen.exe' }
+          if (-not (Test-Path (Join-Path $old 'settings.json'))) { throw 'the line deleted settings.json' }
+          if ((Get-Content (Join-Path $old 'settings.json') -Raw) -notmatch 'his settings') { throw 'the line overwrote settings.json' }
+          if (-not (Test-Path (Join-Path $old 'state.json'))) { throw 'the line deleted state.json' }
+          if (-not (Test-Path (Join-Path $old 'queue\one.json'))) { throw 'the line deleted the queue' }
+          if (-not (Test-Path (Join-Path $old 'models\model.bin'))) { throw 'the line deleted models' }
+          if (-not (Test-Path (Join-Path $old 'ffmpeg.exe'))) { throw 'the line did not bring ffmpeg' }
+          Write-Host 'case 2: an older install keeps settings.json, state.json, the queue and models'
 
       - name: keep the evidence
         if: always()
