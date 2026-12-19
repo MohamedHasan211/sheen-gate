@@ -140,8 +140,11 @@ jobs:
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item "$env:GITHUB_WORKSPACE\tests\fixtures\reel" $out -Recurse
           $proj = Join-Path $out 'reel'
-          & (Join-Path $root 'Sheen.exe') render --project $proj
-          if ($LASTEXITCODE -ne 0) { throw "the render exited $LASTEXITCODE" }
+          # a windowed exe does not hand its exit code back to `&`: PowerShell does not wait for it
+          # and $LASTEXITCODE stays empty, which reads as a failure even when the render worked
+          $p = Start-Process -FilePath (Join-Path $root 'Sheen.exe') -ArgumentList @('render', '--project', $proj) -WorkingDirectory $root -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'the render did not finish in two minutes' }
+          if ($p.ExitCode -ne 0) { throw "the render exited $($p.ExitCode)" }
           $made = Get-ChildItem $proj -Filter *.mp4 -Recurse | Where-Object { $_.Length -gt 0 -and $_.Name -ne 'clip.mp4' }
           if (-not $made) { throw 'the render left no non-empty mp4' }
           $made | Format-Table Name, Length
