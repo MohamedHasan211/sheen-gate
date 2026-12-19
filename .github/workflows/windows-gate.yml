@@ -16,15 +16,15 @@ on:
         default: ""
 
 env:
-  VERSION: "1.2.5"
-  ZIP_BYTES: "87278171"
-  ZIP_SHA256: "5b64c3d5e6f354f22e302f7976d7bb316aaf744269ced6db4ebe03fc9c99aedb"
-  # the five parts of sheen-1.2.5-windows.zip, in order
-  PART1: "1tMMdlxU5wwQV3OXUmHRODpzLVfF7-97Y"
-  PART2: "11Nooflkl-MQ7ry8xWDXM4MfwDK5kCu6z"
-  PART3: "13rMQYATitRUp4rpmq93UT_y1LxMO5RqG"
-  PART4: "1dDp7KmmP7tu4VTfQHHxz41jdcX25ka3U"
-  PART5: "1lIOkEWUGSVv_f5BVCPURTfJzJMrqvKkN"
+  VERSION: "1.2.6"
+  ZIP_BYTES: "87279844"
+  ZIP_SHA256: "300e4a1ddb753768d013497967dbda1e0277ae03b657506c09519136a41a5b29"
+  # the five parts of sheen-1.2.6-windows.zip, in order
+  PART1: "11c91OM4wgTjjuB_ZnckteZHUXaUnR3Sk"
+  PART2: "1vCbfjhCh-7EhZNuhAI28ex9tSwGu5Z1Z"
+  PART3: "10rYyjj8V1uJE72-QNHRhRpCsbwy8g8MJ"
+  PART4: "1hJufdSTsXRYzLSb33XsWDDpkC5lgQ-AT"
+  PART5: "1HOFlohlF_OaEtmQk0tR6aeiHQ5BZpAxL"
 
 jobs:
   gate:
