@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "source": { "path": "clip.mp4", "bytes": 44920, "duration_s": 6.0, "width": 320, "height": 568 },
+  "measured": { "gate_db": -40.0, "gaps": [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] },
+  "words": [],
+  "auto": { "keep": [[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]], "repeats": 0, "kept_pauses": 0, "removed_silence_s": 3.0, "removed_repeat_s": 0.0 },
+  "decisions": {
+    "look": { "gain_db": 0.0, "zoom": 1.0, "slow_zoom": false, "filter": "none", "filter_strength": 0, "normalize": false },
+    "segments": [
+      { "start_s": 0.0, "end_s": 1.0, "keep": true, "reason": "speech" },
+      { "start_s": 1.0, "end_s": 2.0, "keep": false, "reason": "silence_cut" },
+      { "start_s": 2.0, "end_s": 3.0, "keep": true, "reason": "speech" },
+      { "start_s": 3.0, "end_s": 4.0, "keep": false, "reason": "silence_cut" },
+      { "start_s": 4.0, "end_s": 5.0, "keep": true, "reason": "speech" },
+      { "start_s": 5.0, "end_s": 6.0, "keep": false, "reason": "silence_cut" }
+    ],
+    "aspect": "Vertical",
+    "platforms": ["Tiktok"]
+  },
+  "renders": []
+}
