@@ -112,7 +112,12 @@ jobs:
           $log = Join-Path $root 'startup.log'
           Remove-Item $log -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath (Join-Path $root 'Sheen.exe') -ArgumentList '--selftest-nav' -WorkingDirectory $root -PassThru
-          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw 'the screen walk did not finish in sixty seconds' }
+          if (-not $p.WaitForExit(60000)) {
+            Write-Host "the walk did not finish; alive: $(-not $p.HasExited)"
+            if (Test-Path $log) { Write-Host '--- startup.log'; Get-Content $log } else { Write-Host '--- no startup.log at all' }
+            Stop-Process -Id $p.Id -Force
+            throw 'the screen walk did not finish in sixty seconds'
+          }
           if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log }; throw "the screen walk exited $($p.ExitCode)" }
           $lines = @(Get-Content $log | Where-Object { $_ -match 'selftest: \d/8 ' })
           if ($lines.Count -ne 8) { Get-Content $log; throw "the walk logged $($lines.Count) of 8 screens" }
