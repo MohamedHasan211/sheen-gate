@@ -16,15 +16,11 @@ on:
         default: ""
 
 env:
-  VERSION: "1.2.6"
-  ZIP_BYTES: "87279844"
-  ZIP_SHA256: "300e4a1ddb753768d013497967dbda1e0277ae03b657506c09519136a41a5b29"
-  # the five parts of sheen-1.2.6-windows.zip, in order
-  PART1: "11c91OM4wgTjjuB_ZnckteZHUXaUnR3Sk"
-  PART2: "1vCbfjhCh-7EhZNuhAI28ex9tSwGu5Z1Z"
-  PART3: "10rYyjj8V1uJE72-QNHRhRpCsbwy8g8MJ"
-  PART4: "1hJufdSTsXRYzLSb33XsWDDpkC5lgQ-AT"
-  PART5: "1HOFlohlF_OaEtmQk0tR6aeiHQ5BZpAxL"
+  VERSION: "1.2.7"
+  ZIP_BYTES: "87289868"
+  ZIP_SHA256: "acf7b043151db80bb9e333cb664b4620b2376b80fba23ff16221e4e5db803fb7"
+  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.7/sheen-1.2.7-windows.zip"
+  OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
 jobs:
   gate:
@@ -38,26 +34,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force work\parts | Out-Null
-          $ids = @($env:PART1, $env:PART2, $env:PART3, $env:PART4, $env:PART5)
-          $i = 0
-          foreach ($id in $ids) {
-            $i++
-            $u = "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t"
-            Invoke-WebRequest -Uri $u -OutFile "work\parts\part$i" -MaximumRedirection 5
-            Write-Host "part$i $((Get-Item "work\parts\part$i").Length) bytes"
-          }
-          $out = [System.IO.File]::Create("$PWD\work\sheen-$env:VERSION-windows.zip")
-          foreach ($n in 1..5) {
-            $b = [System.IO.File]::ReadAllBytes("$PWD\work\parts\part$n")
-            $out.Write($b, 0, $b.Length)
-          }
-          $out.Close()
+          New-Item -ItemType Directory -Force work | Out-Null
           $zip = "work\sheen-$env:VERSION-windows.zip"
+          Invoke-WebRequest -Uri $env:ZIP_URL -OutFile $zip
           $len = (Get-Item $zip).Length
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          Write-Host "joined $len bytes, sha256 $sha"
-          if ($len -ne [int]$env:ZIP_BYTES) { throw "the package is $len bytes, expected $($env:ZIP_BYTES)" }
+          Write-Host "downloaded $len bytes, sha256 $sha"
+          if ($len -ne [int64]$env:ZIP_BYTES) { throw "the package is $len bytes, expected $($env:ZIP_BYTES)" }
           if ($sha -ne $env:ZIP_SHA256) { throw "the package hash is $sha, expected $($env:ZIP_SHA256)" }
 
       # 1. every file the program looks for beside the exe has to be in the package
@@ -193,6 +176,94 @@ jobs:
           if (-not (Test-Path (Join-Path $old 'models\model.bin'))) { throw 'the line deleted models' }
           if (-not (Test-Path (Join-Path $old 'ffmpeg.exe'))) { throw 'the line did not bring ffmpeg' }
           Write-Host 'case 2: an older install keeps settings.json, state.json, the queue and models'
+
+      # The button, pressed on a machine that is not his: 1.2.6 updates itself to 1.2.7 through
+      # the same manifest -> download -> verify -> swap path the button uses.
+      - name: 1.2.6 updates itself to 1.2.7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $w = Join-Path $env:GITHUB_WORKSPACE 'work'
+          $oldZip = Join-Path $w 'old.zip'
+          Invoke-WebRequest -Uri $env:OLD_URL -OutFile $oldZip
+          Expand-Archive $oldZip -DestinationPath (Join-Path $w 'old') -Force
+          $oldDir = Join-Path $w 'old\sheen-windows-1.2.6'
+          if (-not (Test-Path (Join-Path $oldDir 'Sheen.exe'))) { throw 'the 1.2.6 package did not unpack' }
+          $manifest = @{ version = $env:VERSION; url = $env:ZIP_URL; sha256 = $env:ZIP_SHA256; bytes = [int64]$env:ZIP_BYTES } | ConvertTo-Json
+          $mf = Join-Path $w 'manifest-hop.json'
+          Set-Content -Path $mf -Value $manifest -Encoding utf8
+          $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
+          Write-Host "manifest: $env:SHEEN_MANIFEST_URL"
+          $p = Start-Process -FilePath (Join-Path $oldDir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $oldDir -PassThru -NoNewWindow -Wait
+          if ($p.ExitCode -ne 0) { throw "the update exited $($p.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(120)
+          do {
+            Start-Sleep -Seconds 2
+            $v = if (Test-Path (Join-Path $oldDir 'version.json')) { Get-Content (Join-Path $oldDir 'version.json') -Raw } else { '' }
+          } while ($v -notmatch [regex]::Escape($env:VERSION) -and (Get-Date) -lt $deadline)
+          Get-Process Sheen -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($v -notmatch [regex]::Escape($env:VERSION)) { throw "after the update the folder still does not hold $($env:VERSION)" }
+          $want = (Get-FileHash (Join-Path $env:package 'Sheen.exe') -Algorithm SHA256).Hash
+          if ((Get-FileHash (Join-Path $oldDir 'Sheen.exe') -Algorithm SHA256).Hash -ne $want) { throw 'the exe after the update is not the new exe' }
+          Write-Host '1.2.6 updated itself to 1.2.7, and the exe that landed is the new one'
+
+      # Every way an update can go wrong must leave him with a working tool. Each case starts from
+      # a fresh 1.2.6 and ends with 1.2.6 still there, still the same exe, still able to launch.
+      - name: a broken update leaves a working tool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $w = Join-Path $env:GITHUB_WORKSPACE 'work'
+          $oldZip = Join-Path $w 'old.zip'
+          function Fresh-126 {
+            $d = Join-Path $env:RUNNER_TEMP ('bad-' + [guid]::NewGuid().ToString('N'))
+            Expand-Archive $oldZip -DestinationPath $d -Force
+            return (Join-Path $d 'sheen-windows-1.2.6')
+          }
+          function Assert-Still-126([string]$dir, [string]$want) {
+            $exe = Join-Path $dir 'Sheen.exe'
+            if (-not (Test-Path $exe)) { throw "the exe is gone in $dir" }
+            if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $want) { throw "the exe changed in $dir when the update should have refused" }
+            $v = Get-Content (Join-Path $dir 'version.json') -Raw
+            if ($v -notmatch '1\.2\.6') { throw "version.json is not 1.2.6 any more in $dir" }
+            $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+            Start-Sleep -Seconds 5
+            $alive = -not $p.HasExited
+            if ($alive) { Stop-Process -Id $p.Id -Force }
+            if (-not $alive) { throw "the 1.2.6 exe no longer launches in $dir" }
+          }
+          $dir0 = Fresh-126
+          $want = (Get-FileHash (Join-Path $dir0 'Sheen.exe') -Algorithm SHA256).Hash
+
+          $cases = @(
+            @{ name = 'no sha256'; json = (@{ version = '1.2.7'; url = $env:ZIP_URL; bytes = [int64]$env:ZIP_BYTES } | ConvertTo-Json) },
+            @{ name = 'a sha256 that is wrong'; json = (@{ version = '1.2.7'; url = $env:ZIP_URL; sha256 = ('0' * 64); bytes = [int64]$env:ZIP_BYTES } | ConvertTo-Json) },
+            @{ name = 'a byte count that is wrong'; json = (@{ version = '1.2.7'; url = $env:ZIP_URL; sha256 = $env:ZIP_SHA256; bytes = 12345 } | ConvertTo-Json) },
+            @{ name = 'a url that is not there'; json = (@{ version = '1.2.7'; url = 'https://example.invalid/nothing.zip'; sha256 = $env:ZIP_SHA256; bytes = [int64]$env:ZIP_BYTES } | ConvertTo-Json) }
+          )
+          foreach ($c in $cases) {
+            $dir = Fresh-126
+            $mf = Join-Path $env:RUNNER_TEMP ('mf-' + [guid]::NewGuid().ToString('N') + '.json')
+            Set-Content -Path $mf -Value $c.json -Encoding utf8
+            $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
+            $p = Start-Process -FilePath (Join-Path $dir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $dir -PassThru -NoNewWindow -Wait
+            Write-Host ("case {0}: exit {1}" -f $c.name, $p.ExitCode)
+            if ($p.ExitCode -eq 0) { throw "the update said it succeeded with $($c.name)" }
+            Assert-Still-126 $dir $want
+            Write-Host "case $($c.name): refused, and 1.2.6 still launches"
+          }
+
+          # killed halfway: the process dies while the download is in flight
+          $dir = Fresh-126
+          $mf = Join-Path $env:RUNNER_TEMP 'mf-killed.json'
+          Set-Content -Path $mf -Value (@{ version = '1.2.7'; url = $env:ZIP_URL; sha256 = $env:ZIP_SHA256; bytes = [int64]$env:ZIP_BYTES } | ConvertTo-Json) -Encoding utf8
+          $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
+          $p = Start-Process -FilePath (Join-Path $dir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $dir -PassThru -NoNewWindow
+          Start-Sleep -Milliseconds 900
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Start-Sleep -Seconds 3
+          Assert-Still-126 $dir $want
+          Write-Host 'case killed halfway: the tool still launches'
 
       - name: keep the evidence
         if: always()
