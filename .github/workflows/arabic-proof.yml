@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-tabs-1/sheen-ui-cd5961d.exe' -OutFile sheen-ui.exe
+          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-wired-1/sheen-ui-580dd63.exe' -OutFile sheen-ui.exe
           function Draw([string]$name, [string]$tab) {
             $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList @($name, $tab) -PassThru -NoNewWindow -RedirectStandardOutput ("out-" + $name + ".txt")
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "drawing $name did not finish" }
@@ -62,6 +62,10 @@ jobs:
           $env:SHEEN_SETTLE_MS = '0'
           Draw 'settings-fresh.png' '1'
           Remove-Item Env:SHEEN_SETTLE_MS
+          # the same screen with the failure line on it: the bar that says an action did not work
+          $env:SHEEN_NOTICE = '1'
+          Draw 'home-notice.png' '0'
+          Remove-Item Env:SHEEN_NOTICE
 
           Add-Type -AssemblyName System.Drawing
           $first = [System.Drawing.Bitmap]::new((Resolve-Path 'screen-home.png').Path)
@@ -157,6 +161,25 @@ jobs:
           if ([Convert]::ToBase64String($fresh) -eq [Convert]::ToBase64String($settled)) { throw 'the first frame after a tab change is identical to the settled one: nothing is animating' }
           Write-Host 'the tab change animates: the first frame and the settled frame differ'
 
+          # --- the failure line: drawn when there is something to say, absent when there is not ----
+          # a button that looks like it worked and did nothing is the worst failure this tool can
+          # have, so the bar that reports it is measured in both states.
+          function WarnStrip([string]$file, [int]$y) {
+            $b = [System.Drawing.Bitmap]::new((Resolve-Path $file).Path)
+            $warn = 0
+            for ($x = 40; $x -lt 700; $x++) {
+              $c = $b.GetPixel($x, $y)
+              if ($c.R -gt 120 -and $c.R -lt 215 -and $c.G -lt 70 -and $c.B -lt 70) { $warn++ }
+            }
+            return $warn
+          }
+          $withNotice = WarnStrip 'home-notice.png' 590
+          $without = WarnStrip 'screen-home.png' 590
+          Write-Host "failure line at y 590: $withNotice warning px with something to say, $without without"
+          if ($withNotice -lt 500) { throw "the failure line was not drawn: only $withNotice warning px at the bottom" }
+          if ($without -gt 20) { throw "the failure line shows when there is nothing to say: $without warning px" }
+          Write-Host 'the failure line appears only when there is something to say'
+
       - uses: actions/upload-artifact@v4
         with:
           name: arabic-proof
@@ -165,6 +188,7 @@ jobs:
             screen-*.png
             home-2.png
             settings-fresh.png
+            home-notice.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
