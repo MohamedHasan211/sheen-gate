@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-arabic-1/sheen-ui.exe' -OutFile sheen-ui.exe
+          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-tabs-1/sheen-ui-cd5961d.exe' -OutFile sheen-ui.exe
           function Draw([string]$name, [string]$tab) {
             $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList @($name, $tab) -PassThru -NoNewWindow -RedirectStandardOutput ("out-" + $name + ".txt")
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "drawing $name did not finish" }
@@ -56,6 +56,12 @@ jobs:
             if ((Get-Item ("screen-" + $names[$i] + ".png")).Length -lt 4000) { throw "the $($names[$i]) screen is too small to be a drawn screen" }
           }
           Draw 'home-2.png' '0'
+          # the first frame after a tab change, taken before the animation settles. If nothing
+          # animates, this is the same picture as the settled one, which is what the check below
+          # catches.
+          $env:SHEEN_SETTLE_MS = '0'
+          Draw 'settings-fresh.png' '1'
+          Remove-Item Env:SHEEN_SETTLE_MS
 
           Add-Type -AssemblyName System.Drawing
           $first = [System.Drawing.Bitmap]::new((Resolve-Path 'screen-home.png').Path)
@@ -117,6 +123,40 @@ jobs:
           if ([Convert]::ToBase64String($a) -ne [Convert]::ToBase64String($b)) { throw 'coming back to home did not draw the same screen: old pixels survived the switch' }
           Write-Host 'home, settings, home again: the first and last are identical, and the middle one is not'
 
+          # --- the tabs: the marker is on the tab you are on, and it is inside the window ---------
+          function Pill([string]$file) {
+            $b = [System.Drawing.Bitmap]::new((Resolve-Path $file).Path)
+            $minY = 99999; $maxY = -1; $minX = 99999; $maxX = -1
+            for ($y = 0; $y -lt $b.Height; $y++) {
+              for ($x = 780; $x -lt $b.Width; $x++) {
+                $c = $b.GetPixel($x, $y)
+                if ($c.R -gt 230 -and $c.G -gt 60 -and $c.G -lt 120 -and $c.B -gt 30 -and $c.B -lt 90) {
+                  if ($y -lt $minY) { $minY = $y }; if ($y -gt $maxY) { $maxY = $y }
+                  if ($x -lt $minX) { $minX = $x }; if ($x -gt $maxX) { $maxX = $x }
+                }
+              }
+            }
+            return @($minY, $maxY, $minX, $maxX)
+          }
+          $p0 = Pill 'screen-home.png'
+          $p1 = Pill 'screen-settings.png'
+          $p7 = Pill 'screen-marsad.png'
+          if ($p0[1] -lt 0) { throw 'the home screen drew no tab marker: the rail is missing or empty' }
+          if ($p1[1] -lt 0) { throw 'the settings screen drew no tab marker' }
+          if ($p7[1] -lt 0) { throw 'the eighth tab drew no marker: the tab list does not reach it' }
+          Write-Host "marker: home y $($p0[0])..$($p0[1]), settings y $($p1[0])..$($p1[1]), eighth y $($p7[0])..$($p7[1])"
+          if ($p0[2] -lt 780) { throw "the tab rail is not on the right edge: its marker starts at x $($p0[2])" }
+          $step = $p1[0] - $p0[0]
+          if ([math]::Abs($step - 44) -gt 4) { throw "the marker did not move one tab: it moved $step px" }
+          if ($p7[1] -ge 620) { throw "the eighth tab's marker runs past the bottom of the window at y $($p7[1])" }
+          Write-Host 'the marker sits on the tab you are on, one tab apart, and the eighth is inside the window'
+
+          # --- motion: the first frame of a tab change must differ from the settled one -----------
+          $fresh = [System.IO.File]::ReadAllBytes((Resolve-Path 'settings-fresh.png').Path)
+          $settled = [System.IO.File]::ReadAllBytes((Resolve-Path 'screen-settings.png').Path)
+          if ([Convert]::ToBase64String($fresh) -eq [Convert]::ToBase64String($settled)) { throw 'the first frame after a tab change is identical to the settled one: nothing is animating' }
+          Write-Host 'the tab change animates: the first frame and the settled frame differ'
+
       - uses: actions/upload-artifact@v4
         with:
           name: arabic-proof
@@ -124,6 +164,7 @@ jobs:
             slint-arabic-proof.png
             screen-*.png
             home-2.png
+            settings-fresh.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
