@@ -60,6 +60,8 @@ jobs:
           # the row card is the white block; find its top and bottom down the middle of it
           $col = 200
           $top = -1; $bottom = -1; $left = -1
+          # the FIRST card only: stop at the gap between rows, or the two rows measure as one box
+          # and every centre below it is wrong - which is exactly what the first version did
           for ($y = 40; $y -lt 220; $y++) {
             $c = $first.GetPixel($col, $y)
             # the renderer works in 565 colour, so pure white comes back as (248,252,248) and the page
@@ -67,6 +69,7 @@ jobs:
             $white = ($c.R -ge 246 -and $c.G -ge 250 -and $c.B -ge 246)
             if ($white -and $top -lt 0) { $top = $y }
             if ($white) { $bottom = $y }
+            if (-not $white -and $top -ge 0) { break }
           }
           if ($top -lt 0) { throw 'no row card was drawn' }
           if ($top -lt 0) { throw 'no row card was drawn' }
