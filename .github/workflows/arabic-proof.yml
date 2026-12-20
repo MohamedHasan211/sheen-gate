@@ -62,7 +62,9 @@ jobs:
           $top = -1; $bottom = -1; $left = -1
           for ($y = 40; $y -lt 220; $y++) {
             $c = $first.GetPixel($col, $y)
-            $white = ($c.R -ge 250 -and $c.G -ge 250 -and $c.B -ge 250)
+            # the renderer works in 565 colour, so pure white comes back as (248,252,248) and the page
+            # background as (240,244,240): the card is the brighter of the two, not 255
+            $white = ($c.R -ge 246 -and $c.G -ge 250 -and $c.B -ge 246)
             if ($white -and $top -lt 0) { $top = $y }
             if ($white) { $bottom = $y }
           }
@@ -70,7 +72,7 @@ jobs:
           $mid = [int](($top + $bottom) / 2)
           for ($x = 0; $x -lt 450; $x++) {
             $c = $first.GetPixel($x, $mid)
-            if ($c.R -ge 250 -and $c.G -ge 250 -and $c.B -ge 250) { $left = $x; break }
+            if ($c.R -ge 246 -and $c.G -ge 250 -and $c.B -ge 246) { $left = $x; break }
           }
           if ($left -lt 0) { throw 'no row card left edge was found' }
 
