@@ -143,6 +143,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $line = Join-Path $env:GITHUB_WORKSPACE 'install-line.ps1'
+          # the line's own defaults are this version: the gate sets nothing but the target
           $want = (Get-FileHash (Join-Path $env:package 'Sheen.exe') -Algorithm SHA256).Hash
 
           $fresh = Join-Path $env:RUNNER_TEMP ('line-fresh-' + [guid]::NewGuid().ToString('N'))
