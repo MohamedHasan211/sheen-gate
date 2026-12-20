@@ -23,5 +23,9 @@ What it does measure, on a real Windows machine, with no source in this reposito
    holds `settings.json`, `state.json`, a queued item and a `models` folder. The exe that lands must
    hash the same as the exe in the package, and all four of his files must survive.
 
+**Why the update journey starts at 1.2.7, not 1.2.6:** the update button does not exist in 1.2.6.
+Running `Sheen.exe update` on 1.2.6 opens the window, because 1.2.6 has no updater in it at all. The
+button was born in 1.2.7, so that is the oldest version an update can be tested from.
+
 The clip in `tests/fixtures/` is a generated test pattern with tone bursts. It is not anyone's
 recording. This repository holds no source code and no binaries; it downloads the package it tests.
