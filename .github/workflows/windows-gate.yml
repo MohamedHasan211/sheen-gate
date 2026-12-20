@@ -16,10 +16,10 @@ on:
         default: ""
 
 env:
-  VERSION: "1.2.9"
-  ZIP_BYTES: "87323113"
-  ZIP_SHA256: "e0aaec107945e3cb5ff854655359db02eabddac2271818db8914fb42f3b610d0"
-  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.9/sheen-1.2.9-windows.zip"
+  VERSION: "1.3.0"
+  ZIP_BYTES: "87342722"
+  ZIP_SHA256: "f59b406dfd080998714426448ccbb013742f18f334dd096aaacbe30534e9c1ff"
+  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.3.0/sheen-1.3.0-windows.zip"
   OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
 jobs:
@@ -380,6 +380,37 @@ jobs:
           if ($text -notmatch 'stood down') { throw 'the log does not say why the first pass did nothing' }
           if ($text -notmatch 'looked at') { throw 'the log does not say what it looked at' }
           Write-Host 'the pass keeps out of the way, and looks when it does not have to'
+
+      # Understanding, proved end to end without a speech model on the runner: the transcript is a
+      # fixture, the model's answer is handed in through the stub, and the check is that the
+      # decisions come out of the real binary with their reasons - and that a machine with no model
+      # says so and leaves the cut alone instead of guessing.
+      - name: understanding reads the transcript, and a machine with no model says so
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:package 'Sheen.exe'
+          $tr = Join-Path $env:GITHUB_WORKSPACE 'tests\fixtures\understand.txt'
+          $out1 = Join-Path $env:RUNNER_TEMP 'understand-stub.txt'
+          $env:SHEEN_UNDERSTAND_ANSWER = "DROP=2|it repeats the sentence before it`nOPEN=3|the strongest idea"
+          $p = Start-Process -FilePath $exe -ArgumentList @('understand','--transcript',$tr) -PassThru -NoNewWindow -RedirectStandardOutput $out1
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'the understanding pass did not finish' }
+          if ($p.ExitCode -ne 0) { throw "the understanding pass exited $($p.ExitCode)" }
+          $text = Get-Content $out1 -Raw
+          Write-Host '--- with an answer handed in'; Write-Host $text
+          if ($text -notmatch 'used: true') { throw 'the decisions were not applied' }
+          if ($text -notmatch 'dropped sentence 2') { throw 'the repeated sentence was not dropped' }
+          if ($text -notmatch 'because:') { throw 'a decision came out with no reason' }
+          if ($text -notmatch 'opening: sentence 3') { throw 'the opening was not chosen' }
+          Remove-Item Env:\SHEEN_UNDERSTAND_ANSWER
+          $out2 = Join-Path $env:RUNNER_TEMP 'understand-none.txt'
+          $q = Start-Process -FilePath $exe -ArgumentList @('understand','--transcript',$tr) -PassThru -NoNewWindow -RedirectStandardOutput $out2
+          if (-not $q.WaitForExit(120000)) { Stop-Process -Id $q.Id -Force; throw 'the no-model pass did not finish' }
+          $text2 = Get-Content $out2 -Raw
+          Write-Host '--- with no model at all'; Write-Host $text2
+          if ($text2 -notmatch 'model: none found') { throw 'the tool did not say it found no model' }
+          if ($text2 -notmatch 'used: false') { throw 'it claimed to have decided without a model' }
+          Write-Host 'understanding decides with a model, and says so when it has none'
 
       - name: keep the evidence
         if: always()
