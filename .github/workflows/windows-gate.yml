@@ -16,10 +16,10 @@ on:
         default: ""
 
 env:
-  VERSION: "1.2.8"
-  ZIP_BYTES: "87297282"
-  ZIP_SHA256: "72100df9c35f4aadef5f3d0374c8b9f096c6562fdb999599c2d74ddcc87e5050"
-  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.8/sheen-1.2.8-windows.zip"
+  VERSION: "1.2.9"
+  ZIP_BYTES: "87300706"
+  ZIP_SHA256: "0dde9b9640039c7833ed86064de6a199f25dcb054737d78d3a90ee8bb99524b1"
+  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.9/sheen-1.2.9-windows.zip"
   OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
 jobs:
@@ -305,6 +305,32 @@ jobs:
           if ($text -notmatch 'browser: (Brave|Edge)') { throw 'no browser was found on the runner' }
           if ($text -notmatch 'Example Domain') { throw 'the page did not come back' }
           Write-Host 'a real browser fetched a real page with its own profile'
+
+      # What it can see, and what looking costs: the clip must not take longer to look at than to
+      # play. A two-minute reel that needs more than two minutes of measuring is a design that
+      # cannot run on his laptop, and this step fails the build rather than let it reach him.
+      - name: looking at a clip costs less than playing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $clip = Join-Path $env:GITHUB_WORKSPACE 'tests\fixtures\reel\clip.mp4'
+          if (-not (Test-Path $clip)) { throw 'no fixture clip to look at' }
+          $out = Join-Path $env:RUNNER_TEMP 'vision-out.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'vision-err.txt'
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath (Join-Path $env:package 'Sheen.exe') -ArgumentList @('vision', $clip) -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'the vision step did not finish in two minutes' }
+          $sw.Stop()
+          Write-Host '--- out'; if (Test-Path $out) { Get-Content $out }
+          Write-Host '--- err'; if (Test-Path $err) { Get-Content $err }
+          if ($p.ExitCode -ne 0) { throw "the vision step exited $($p.ExitCode)" }
+          $line = Get-Content $out -Raw
+          if ($line -notmatch 'seconds: (\d+)') { throw 'the vision step printed no profile' }
+          $seconds = [int]$Matches[1]
+          $tookMs = $sw.ElapsedMilliseconds
+          Write-Host "clip is $seconds s, looking took $tookMs ms"
+          if ($tookMs -gt ($seconds * 1000)) { throw "looking at $seconds s of video took $tookMs ms: the sampling is too expensive" }
+          Write-Host 'looking cost less than playing'
 
       - name: keep the evidence
         if: always()
