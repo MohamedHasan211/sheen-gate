@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-real-1/sheen-ui-ccb58df.exe' -OutFile sheen-ui.exe
+          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-queue-1/sheen-ui-e5c5a35.exe' -OutFile sheen-ui.exe
           function Draw([string]$name, [string]$tab) {
             $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList @($name, $tab) -PassThru -NoNewWindow -RedirectStandardOutput ("out-" + $name + ".txt")
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "drawing $name did not finish" }
@@ -72,9 +72,17 @@ jobs:
           Set-Content -Path seeded\output\reel-today\reel-9x16.mp4 -Value 'x'
           Set-Content -Path seeded\output\reel-before\reel-9x16.mp4 -Value 'x'
           (Get-Item seeded\output\reel-today\reel-9x16.mp4).LastWriteTime = (Get-Date).AddHours(1)
-          $env:SHEEN_HOME = (Resolve-Path seeded).Path
+          # and a queue with two clips waiting, written where the engine keeps it
+          Set-Content -Path seeded\clip-one.mp4 -Value 'x'
+          Set-Content -Path seeded\clip-two.mp4 -Value 'x'
+          $seededPath = (Resolve-Path seeded).Path
+          New-Item -ItemType Directory -Force -Path seeded\queue | Out-Null
+          $queued = @("$seededPath\clip-one.mp4", "$seededPath\clip-two.mp4") | ConvertTo-Json
+          [System.IO.File]::WriteAllText((Join-Path $seededPath 'queue\queue.json'), $queued)
+          $env:SHEEN_HOME = $seededPath
           Draw 'reels-seeded.png' '4'
           Draw 'rules-seeded.png' '6'
+          Draw 'queue-seeded.png' '3'
           Remove-Item Env:SHEEN_HOME
           Draw 'reels-empty.png' '4'
 
@@ -213,6 +221,13 @@ jobs:
           if ($empty -ne 0) { throw "an empty home drew $empty reel rows: the screen is inventing them" }
           Write-Host 'the reels screen shows the disk: two rows when there are two, none when there are none'
 
+          $queuedRows = Cards 'queue-seeded.png'
+          $noQueue = Cards 'screen-queue.png'
+          Write-Host "queue screen: $queuedRows rows over a queue with two clips, $noQueue over an empty one"
+          if ($queuedRows -ne 2) { throw "the queue holds two clips but the screen drew $queuedRows rows" }
+          if ($noQueue -ne 0) { throw "an empty queue drew $noQueue rows" }
+          Write-Host 'the queue screen shows the engine queue: two rows when two clips wait, none when none do'
+
       - uses: actions/upload-artifact@v4
         with:
           name: arabic-proof
@@ -225,6 +240,7 @@ jobs:
             reels-seeded.png
             reels-empty.png
             rules-seeded.png
+            queue-seeded.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
