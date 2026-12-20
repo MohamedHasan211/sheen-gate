@@ -37,24 +37,82 @@ jobs:
           Get-Item slint-arabic-proof.png | Format-List Name, Length
           if ((Get-Item slint-arabic-proof.png).Length -lt 2000) { throw 'the picture is too small to be a drawn screen' }
 
-      - name: draw the new home screen
+      - name: draw the screens, and measure what a picture cannot show
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-arabic-1/sheen-ui.exe' -OutFile sheen-ui.exe
-          $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList 'screen-home.png' -PassThru -NoNewWindow -RedirectStandardOutput ui-out.txt
-          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'the new window did not draw in two minutes' }
-          Get-Content ui-out.txt
-          if ($p.ExitCode -ne 0) { throw "the new window exited $($p.ExitCode)" }
-          if (-not (Test-Path screen-home.png)) { throw 'no home screen was written' }
-          Get-Item screen-home.png | Format-List Name, Length
+          function Draw([string]$name, [string]$tab) {
+            $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList @($name, $tab) -PassThru -NoNewWindow -RedirectStandardOutput ("out-" + $name + ".txt")
+            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "drawing $name did not finish" }
+            Get-Content ("out-" + $name + ".txt")
+            if ($p.ExitCode -ne 0) { throw "drawing $name exited $($p.ExitCode)" }
+            if (-not (Test-Path $name)) { throw "no $name was written" }
+          }
+          Draw 'home-1.png' '0'
+          Draw 'settings.png' '1'
+          Draw 'home-2.png' '0'
+
+          Add-Type -AssemblyName System.Drawing
+          $home = [System.Drawing.Bitmap]::new((Resolve-Path 'home-1.png').Path)
+
+          # --- the row's action: flush to the left padding, centred vertically -----------------
+          # the row card is the white block; find its top and bottom down the middle of it
+          $col = 200
+          $top = -1; $bottom = -1; $left = -1
+          for ($y = 40; $y -lt 220; $y++) {
+            $c = $home.GetPixel($col, $y)
+            $white = ($c.R -ge 250 -and $c.G -ge 250 -and $c.B -ge 250)
+            if ($white -and $top -lt 0) { $top = $y }
+            if ($white) { $bottom = $y }
+          }
+          if ($top -lt 0) { throw 'no row card was drawn' }
+          $mid = [int](($top + $bottom) / 2)
+          for ($x = 0; $x -lt 450; $x++) {
+            $c = $home.GetPixel($x, $mid)
+            if ($c.R -ge 250 -and $c.G -ge 250 -and $c.B -ge 250) { $left = $x; break }
+          }
+          if ($left -lt 0) { throw 'no row card left edge was found' }
+
+          $minX = 99999; $maxX = -1; $minY = 99999; $maxY = -1
+          for ($y = $top; $y -le $bottom; $y++) {
+            for ($x = 0; $x -lt 450; $x++) {
+              $c = $home.GetPixel($x, $y)
+              if ($c.R -gt 230 -and $c.G -gt 60 -and $c.G -lt 120 -and $c.B -gt 30 -and $c.B -lt 90) {
+                if ($x -lt $minX) { $minX = $x }; if ($x -gt $maxX) { $maxX = $x }
+                if ($y -lt $minY) { $minY = $y }; if ($y -gt $maxY) { $maxY = $y }
+              }
+            }
+          }
+          if ($maxX -lt 0) { throw 'no accent button was found in the first row' }
+          $rowCentre = ($top + $bottom) / 2
+          $buttonCentre = ($minY + $maxY) / 2
+          $inset = $minX - $left
+          Write-Host "row: left $left, top $top, bottom $bottom, centre $rowCentre"
+          Write-Host "button: left $minX, right $maxX, top $minY, bottom $maxY, centre $buttonCentre"
+          Write-Host "button inset from the row's left edge: $inset image px; vertical offset from the row centre: $($buttonCentre - $rowCentre)"
+          # the row's padding is 16 logical = 32 image px at 2x; allow 8 px either way
+          if ($inset -lt 24 -or $inset -gt 40) { throw "the action is not at the row's left padding: it is $inset px in" }
+          if ([math]::Abs($buttonCentre - $rowCentre) -gt 4) { throw "the action is not vertically centred: it is $($buttonCentre - $rowCentre) px off" }
+          Write-Host 'the action sits at the row padding, centred'
+
+          # --- overdraw: come back to a screen and it must be the same screen ------------------
+          # a screenshot diff of one draw cannot see this; the bug is old pixels surviving a switch
+          $a = [System.IO.File]::ReadAllBytes((Resolve-Path 'home-1.png').Path)
+          $b = [System.IO.File]::ReadAllBytes((Resolve-Path 'home-2.png').Path)
+          $s = [System.IO.File]::ReadAllBytes((Resolve-Path 'settings.png').Path)
+          if ([System.Linq.Enumerable]::SequenceEqual($s, $a)) { throw 'the settings screen drew exactly the same picture as home: the tab does nothing' }
+          if (-not [System.Linq.Enumerable]::SequenceEqual($a, $b)) { throw 'coming back to home did not draw the same screen: old pixels survived the switch' }
+          Write-Host 'home, settings, home again: the first and last are identical, and the middle one is not'
 
       - uses: actions/upload-artifact@v4
         with:
           name: arabic-proof
           path: |
             slint-arabic-proof.png
-            screen-home.png
+            home-1.png
+            settings.png
+            home-2.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
