@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-queue-1/sheen-ui-e5c5a35.exe' -OutFile sheen-ui.exe
+          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-settings-1/sheen-ui-6418353.exe' -OutFile sheen-ui.exe
           function Draw([string]$name, [string]$tab) {
             $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList @($name, $tab) -PassThru -NoNewWindow -RedirectStandardOutput ("out-" + $name + ".txt")
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "drawing $name did not finish" }
@@ -79,7 +79,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path seeded\queue | Out-Null
           $queued = @("$seededPath\clip-one.mp4", "$seededPath\clip-two.mp4") | ConvertTo-Json
           [System.IO.File]::WriteAllText((Join-Path $seededPath 'queue\queue.json'), $queued)
+          # and a music bed chosen, so the settings screen has something to show that the empty one
+          # cannot
+          Set-Content -Path seeded\bed.mp3 -Value 'x'
+          $prefs = "{ `"music`": `"$seededPath\\bed.mp3`", `"music_level`": 0.0, `"out_dir`": `"`" }"
+          [System.IO.File]::WriteAllText((Join-Path $seededPath 'settings.json'), $prefs)
           $env:SHEEN_HOME = $seededPath
+          Draw 'settings-seeded.png' '1'
           Draw 'reels-seeded.png' '4'
           Draw 'rules-seeded.png' '6'
           Draw 'queue-seeded.png' '3'
@@ -228,6 +234,14 @@ jobs:
           if ($noQueue -ne 0) { throw "an empty queue drew $noQueue rows" }
           Write-Host 'the queue screen shows the engine queue: two rows when two clips wait, none when none do'
 
+          $settingsRows = Cards 'settings-seeded.png'
+          Write-Host "settings screen: $settingsRows rows"
+          if ($settingsRows -ne 3) { throw "the settings screen drew $settingsRows rows, not the three settings" }
+          $withMusic = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Resolve-Path 'settings-seeded.png').Path))
+          $noMusic = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Resolve-Path 'screen-settings.png').Path))
+          if ($withMusic -eq $noMusic) { throw 'the settings screen drew the same picture with a music file chosen as with none: it is not reading the settings' }
+          Write-Host 'the settings screen changes when the settings change'
+
       - uses: actions/upload-artifact@v4
         with:
           name: arabic-proof
@@ -241,6 +255,7 @@ jobs:
             reels-empty.png
             rules-seeded.png
             queue-seeded.png
+            settings-seeded.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
