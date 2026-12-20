@@ -367,7 +367,7 @@ jobs:
           Remove-Item (Join-Path $sheenHome 'rendering')
           $ran = Run-Pass 'ran'
           Write-Host '--- with the machine free'; Write-Host $ran
-          if ($ran -notmatch 'measured 1') { throw 'the pass did not measure the reel it was given' }
+          if ($ran -notmatch ': 1 measured') { throw 'the pass did not measure the reel it was given' }
           if ($ran -notmatch 'looked at 1 clip') { throw 'the pass did not look at the footage he shot' }
           $sight = Get-Content (Join-Path $sheenHome 'marsad\sources.jsonl') -Raw
           Write-Host '--- what it saw'; Write-Host $sight
