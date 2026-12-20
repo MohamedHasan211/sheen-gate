@@ -49,12 +49,16 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "drawing $name exited $($p.ExitCode)" }
             if (-not (Test-Path $name)) { throw "no $name was written" }
           }
-          Draw 'home-1.png' '0'
-          Draw 'settings.png' '1'
+          # every screen, one picture each: a screen that draws blank or hangs fails here
+          $names = @('home','settings','new','queue','reels','edit','rules','marsad')
+          for ($i = 0; $i -lt $names.Count; $i++) {
+            Draw ("screen-" + $names[$i] + ".png") "$i"
+            if ((Get-Item ("screen-" + $names[$i] + ".png")).Length -lt 4000) { throw "the $($names[$i]) screen is too small to be a drawn screen" }
+          }
           Draw 'home-2.png' '0'
 
           Add-Type -AssemblyName System.Drawing
-          $first = [System.Drawing.Bitmap]::new((Resolve-Path 'home-1.png').Path)
+          $first = [System.Drawing.Bitmap]::new((Resolve-Path 'screen-home.png').Path)
 
           # --- the row's action: flush to the left padding, centred vertically -----------------
           # the row card is the white block; find its top and bottom down the middle of it
@@ -106,9 +110,9 @@ jobs:
 
           # --- overdraw: come back to a screen and it must be the same screen ------------------
           # a screenshot diff of one draw cannot see this; the bug is old pixels surviving a switch
-          $a = [System.IO.File]::ReadAllBytes((Resolve-Path 'home-1.png').Path)
+          $a = [System.IO.File]::ReadAllBytes((Resolve-Path 'screen-home.png').Path)
           $b = [System.IO.File]::ReadAllBytes((Resolve-Path 'home-2.png').Path)
-          $s = [System.IO.File]::ReadAllBytes((Resolve-Path 'settings.png').Path)
+          $s = [System.IO.File]::ReadAllBytes((Resolve-Path 'screen-settings.png').Path)
           if ([Convert]::ToBase64String($s) -eq [Convert]::ToBase64String($a)) { throw 'the settings screen drew exactly the same picture as home: the tab does nothing' }
           if ([Convert]::ToBase64String($a) -ne [Convert]::ToBase64String($b)) { throw 'coming back to home did not draw the same screen: old pixels survived the switch' }
           Write-Host 'home, settings, home again: the first and last are identical, and the middle one is not'
@@ -118,8 +122,7 @@ jobs:
           name: arabic-proof
           path: |
             slint-arabic-proof.png
-            home-1.png
-            settings.png
+            screen-*.png
             home-2.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
