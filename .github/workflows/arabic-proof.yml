@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-wired-1/sheen-ui-580dd63.exe' -OutFile sheen-ui.exe
+          Invoke-WebRequest -Uri 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-real-1/sheen-ui-ccb58df.exe' -OutFile sheen-ui.exe
           function Draw([string]$name, [string]$tab) {
             $p = Start-Process -FilePath .\sheen-ui.exe -ArgumentList @($name, $tab) -PassThru -NoNewWindow -RedirectStandardOutput ("out-" + $name + ".txt")
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "drawing $name did not finish" }
@@ -66,6 +66,17 @@ jobs:
           $env:SHEEN_NOTICE = '1'
           Draw 'home-notice.png' '0'
           Remove-Item Env:SHEEN_NOTICE
+          # a home with known contents, so what the screens list can be measured against them
+          New-Item -ItemType Directory -Force -Path seeded\output\reel-today | Out-Null
+          New-Item -ItemType Directory -Force -Path seeded\output\reel-before | Out-Null
+          Set-Content -Path seeded\output\reel-today\reel-9x16.mp4 -Value 'x'
+          Set-Content -Path seeded\output\reel-before\reel-9x16.mp4 -Value 'x'
+          (Get-Item seeded\output\reel-today\reel-9x16.mp4).LastWriteTime = (Get-Date).AddHours(1)
+          $env:SHEEN_HOME = (Resolve-Path seeded).Path
+          Draw 'reels-seeded.png' '4'
+          Draw 'rules-seeded.png' '6'
+          Remove-Item Env:SHEEN_HOME
+          Draw 'reels-empty.png' '4'
 
           Add-Type -AssemblyName System.Drawing
           $first = [System.Drawing.Bitmap]::new((Resolve-Path 'screen-home.png').Path)
@@ -180,6 +191,28 @@ jobs:
           if ($without -gt 20) { throw "the failure line shows when there is nothing to say: $without warning px" }
           Write-Host 'the failure line appears only when there is something to say'
 
+          # --- the lists are read, not invented ---------------------------------------------------
+          # a screen that shows three rows whether or not a reel exists is the failure this rebuild
+          # is against, so the same screen is drawn twice: once over a home seeded with two reels,
+          # once over an empty one.
+          function Cards([string]$file) {
+            $b = [System.Drawing.Bitmap]::new((Resolve-Path $file).Path)
+            $runs = 0; $len = 0
+            for ($y = 20; $y -lt 500; $y++) {
+              $c = $b.GetPixel(200, $y)
+              if ($c.R -ge 246 -and $c.G -ge 250 -and $c.B -ge 246) { $len++ }
+              else { if ($len -ge 20) { $runs++ }; $len = 0 }
+            }
+            if ($len -ge 20) { $runs++ }
+            return $runs
+          }
+          $seeded = Cards 'reels-seeded.png'
+          $empty = Cards 'reels-empty.png'
+          Write-Host "reels screen: $seeded rows over a home with two reels, $empty rows over an empty one"
+          if ($seeded -ne 2) { throw "the seeded home holds two reels but the screen drew $seeded rows" }
+          if ($empty -ne 0) { throw "an empty home drew $empty reel rows: the screen is inventing them" }
+          Write-Host 'the reels screen shows the disk: two rows when there are two, none when there are none'
+
       - uses: actions/upload-artifact@v4
         with:
           name: arabic-proof
@@ -189,6 +222,9 @@ jobs:
             home-2.png
             settings-fresh.png
             home-notice.png
+            reels-seeded.png
+            reels-empty.png
+            rules-seeded.png
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
