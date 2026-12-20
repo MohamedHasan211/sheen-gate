@@ -195,7 +195,10 @@ jobs:
           Set-Content -Path $mf -Value $manifest -Encoding utf8
           $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
           Write-Host "manifest: $env:SHEEN_MANIFEST_URL"
-          $p = Start-Process -FilePath (Join-Path $oldDir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $oldDir -PassThru -NoNewWindow -Wait
+          # not -Wait: the updater starts the new version, and a windowed app on a runner with no
+          # desktop never exits, so waiting on the process tree waits forever
+          $p = Start-Process -FilePath (Join-Path $oldDir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $oldDir -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw 'the updater did not finish in a minute' }
           if ($p.ExitCode -ne 0) { throw "the update exited $($p.ExitCode)" }
           $deadline = (Get-Date).AddSeconds(120)
           do {
@@ -247,7 +250,8 @@ jobs:
             $mf = Join-Path $env:RUNNER_TEMP ('mf-' + [guid]::NewGuid().ToString('N') + '.json')
             Set-Content -Path $mf -Value $c.json -Encoding utf8
             $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
-            $p = Start-Process -FilePath (Join-Path $dir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $dir -PassThru -NoNewWindow -Wait
+            $p = Start-Process -FilePath (Join-Path $dir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $dir -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(180000)) { Stop-Process -Id $p.Id -Force; throw "the updater did not finish in three minutes for $($c.name)" }
             Write-Host ("case {0}: exit {1}" -f $c.name, $p.ExitCode)
             if ($p.ExitCode -eq 0) { throw "the update said it succeeded with $($c.name)" }
             Assert-Still-126 $dir $want
