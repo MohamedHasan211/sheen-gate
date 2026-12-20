@@ -1,0 +1,43 @@
+# The first gate of the presentation rebuild: does the new stack draw Arabic correctly?
+#
+# One window, the worst text we have - a long Arabic sentence, mixed Arabic and English, a time and
+# a percentage, and a third size - drawn through Slint's software renderer, on a real Windows
+# machine, to a png. The picture is the check. Nothing here is a product release.
+name: arabic proof
+
+on:
+  push:
+    paths:
+      - '.github/workflows/arabic-proof.yml'
+  workflow_dispatch:
+
+jobs:
+  proof:
+    name: the arabic screen, drawn on windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: get the proof program
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/MohamedHasan211/sheen-releases/releases/download/proof-arabic-1/slint-arabic-proof.exe'
+          Invoke-WebRequest -Uri $url -OutFile proof.exe
+          Get-Item proof.exe | Format-List Name, Length
+
+      - name: draw the window and keep the picture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath .\proof.exe -PassThru -NoNewWindow -RedirectStandardOutput out.txt
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'the proof did not finish in two minutes' }
+          Get-Content out.txt
+          if ($p.ExitCode -ne 0) { throw "the proof exited $($p.ExitCode)" }
+          if (-not (Test-Path slint-arabic-proof.png)) { throw 'no picture was written' }
+          Get-Item slint-arabic-proof.png | Format-List Name, Length
+          if ((Get-Item slint-arabic-proof.png).Length -lt 2000) { throw 'the picture is too small to be a drawn screen' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arabic-proof
+          path: slint-arabic-proof.png
