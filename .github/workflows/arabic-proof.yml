@@ -42,3 +42,4 @@ jobs:
           name: arabic-proof
           path: slint-arabic-proof.png
 # re-run trigger: the window now draws with its own renderer
+# re-run: right-aligned arabic
