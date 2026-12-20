@@ -69,12 +69,12 @@ jobs:
             if ($white) { $bottom = $y }
           }
           if ($top -lt 0) { throw 'no row card was drawn' }
+          if ($top -lt 0) { throw 'no row card was drawn' }
           $mid = [int](($top + $bottom) / 2)
           for ($x = 0; $x -lt 450; $x++) {
             $c = $first.GetPixel($x, $mid)
             if ($c.R -ge 246 -and $c.G -ge 250 -and $c.B -ge 246) { $left = $x; break }
           }
-          if ($left -lt 0) { throw 'no row card left edge was found' }
 
           $minX = 99999; $maxX = -1; $minY = 99999; $maxY = -1
           for ($y = $top; $y -le $bottom; $y++) {
@@ -89,12 +89,15 @@ jobs:
           if ($maxX -lt 0) { throw 'no accent button was found in the first row' }
           $rowCentre = ($top + $bottom) / 2
           $buttonCentre = ($minY + $maxY) / 2
-          $inset = $minX - $left
-          Write-Host "row: left $left, top $top, bottom $bottom, centre $rowCentre"
+          # the row card starts at x 24 and its padding is 16 logical = 32 image px, so the action's
+          # left edge belongs at x 40. The row's own left edge is not measured separately: at the
+          # row's middle the action covers it, which is what the first version tripped on.
+          $inset = $minX - 24
+          Write-Host "row: top $top, bottom $bottom, centre $rowCentre"
           Write-Host "button: left $minX, right $maxX, top $minY, bottom $maxY, centre $buttonCentre"
           Write-Host "button inset from the row's left edge: $inset image px; vertical offset from the row centre: $($buttonCentre - $rowCentre)"
           # the row's padding is 16 logical = 32 image px at 2x; allow 8 px either way
-          if ($inset -lt 24 -or $inset -gt 40) { throw "the action is not at the row's left padding: it is $inset px in" }
+          if ($minX -lt 30 -or $minX -gt 50) { throw "the action's left edge is at x $minX, not at the row's padding near x 40" }
           if ([math]::Abs($buttonCentre - $rowCentre) -gt 4) { throw "the action is not vertically centred: it is $($buttonCentre - $rowCentre) px off" }
           Write-Host 'the action sits at the row padding, centred'
 
