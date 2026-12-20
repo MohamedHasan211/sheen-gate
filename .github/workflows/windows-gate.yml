@@ -17,8 +17,8 @@ on:
 
 env:
   VERSION: "1.2.7"
-  ZIP_BYTES: "87289868"
-  ZIP_SHA256: "acf7b043151db80bb9e333cb664b4620b2376b80fba23ff16221e4e5db803fb7"
+  ZIP_BYTES: "87289949"
+  ZIP_SHA256: "62ff5a37db9f8f3edddedb8f8ea391377d320fb372b77ff4e1a395f330b7880c"
   ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.7/sheen-1.2.7-windows.zip"
   OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
@@ -198,7 +198,11 @@ jobs:
           # not -Wait: the updater starts the new version, and a windowed app on a runner with no
           # desktop never exits, so waiting on the process tree waits forever
           $p = Start-Process -FilePath (Join-Path $oldDir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $oldDir -PassThru -NoNewWindow
-          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw 'the updater did not finish in a minute' }
+          if (-not $p.WaitForExit(60000)) {
+            if (Test-Path (Join-Path $oldDir 'startup.log')) { Write-Host '--- update log'; Get-Content (Join-Path $oldDir 'startup.log') }
+            Stop-Process -Id $p.Id -Force
+            throw 'the updater did not finish in a minute'
+          }
           if ($p.ExitCode -ne 0) { throw "the update exited $($p.ExitCode)" }
           $deadline = (Get-Date).AddSeconds(120)
           do {
