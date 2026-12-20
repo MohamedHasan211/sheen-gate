@@ -2,8 +2,8 @@ $ErrorActionPreference = 'Stop'
 $target = if ($env:SHEEN_INSTALL_TO) { $env:SHEEN_INSTALL_TO } else { 'B:\Sheen' }
 $ver = '1.2.7'
 $url = 'https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.7/sheen-1.2.7-windows.zip'
-$bytes = 87289949
-$sha = '62ff5a37db9f8f3edddedb8f8ea391377d320fb372b77ff4e1a395f330b7880c'
+$bytes = 87289662
+$sha = '928e08c90ba6e0ea9d64522836cf91909d8f15151628707a887655b96d8de30d'
 $tmp = Join-Path $env:TEMP ('sheen-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $zip = Join-Path $tmp "sheen-$ver-windows.zip"

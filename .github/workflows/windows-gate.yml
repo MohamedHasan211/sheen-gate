@@ -17,8 +17,8 @@ on:
 
 env:
   VERSION: "1.2.7"
-  ZIP_BYTES: "87289949"
-  ZIP_SHA256: "62ff5a37db9f8f3edddedb8f8ea391377d320fb372b77ff4e1a395f330b7880c"
+  ZIP_BYTES: "87289662"
+  ZIP_SHA256: "928e08c90ba6e0ea9d64522836cf91909d8f15151628707a887655b96d8de30d"
   ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.7/sheen-1.2.7-windows.zip"
   OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
