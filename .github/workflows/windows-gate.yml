@@ -17,8 +17,8 @@ on:
 
 env:
   VERSION: "1.2.9"
-  ZIP_BYTES: "87300706"
-  ZIP_SHA256: "0dde9b9640039c7833ed86064de6a199f25dcb054737d78d3a90ee8bb99524b1"
+  ZIP_BYTES: "87321284"
+  ZIP_SHA256: "fd1356b1242ed8d41420e0c7c3e80fb7f895f8bb1e44fb7649fd075110435bf3"
   ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.9/sheen-1.2.9-windows.zip"
   OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
@@ -331,6 +331,51 @@ jobs:
           Write-Host "clip is $seconds s, looking took $tookMs ms"
           if ($tookMs -gt ($seconds * 1000)) { throw "looking at $seconds s of video took $tookMs ms: the sampling is too expensive" }
           Write-Host 'looking cost less than playing'
+
+      # The pass runs by itself every half hour on his laptop, so what it does when it runs is
+      # part of what is sent. Two things are checked here: it keeps out of the way while a render
+      # is running, and when it does run it looks at the footage he shot, not only at the reel the
+      # tool wrote.
+      - name: the all-day pass keeps out of the way, then looks at his own footage
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $home = Join-Path $env:RUNNER_TEMP 'marsad-home'
+          New-Item -ItemType Directory -Force (Join-Path $home 'output') | Out-Null
+          # the same folder the render step produced: a project and the reel it made
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'render\reel') (Join-Path $home 'output\reel1') -Recurse
+          $env:SHEEN_HOME = $home
+          $exe = Join-Path $env:package 'Sheen.exe'
+          function Run-Pass($tag) {
+            $out = Join-Path $env:RUNNER_TEMP "marsad-$tag-out.txt"
+            $p = Start-Process -FilePath $exe -ArgumentList @('marsad') -PassThru -NoNewWindow -RedirectStandardOutput $out
+            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "the $tag pass did not finish in two minutes" }
+            if ($p.ExitCode -ne 0) { throw "the $tag pass exited $($p.ExitCode)" }
+            return (Get-Content $out -Raw)
+          }
+          # a render is running: the marker is what a render leaves while it works
+          Set-Content (Join-Path $home 'rendering') ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+          $held = Run-Pass 'held'
+          Write-Host '--- while a render runs'; Write-Host $held
+          if ($held -notmatch 'stood down') { throw 'the pass did not stand down while a render was running' }
+          if (Test-Path (Join-Path $home 'marsad\reels.jsonl')) { throw 'the pass measured a reel while a render was running' }
+          # the render is over
+          Remove-Item (Join-Path $home 'rendering')
+          $ran = Run-Pass 'ran'
+          Write-Host '--- with the machine free'; Write-Host $ran
+          if ($ran -notmatch 'measured 1') { throw 'the pass did not measure the reel it was given' }
+          if ($ran -notmatch 'looked at 1 clip') { throw 'the pass did not look at the footage he shot' }
+          $sight = Get-Content (Join-Path $home 'marsad\sources.jsonl') -Raw
+          Write-Host '--- what it saw'; Write-Host $sight
+          $row = $sight | ConvertFrom-Json
+          if ($row.seconds -lt 1) { throw "the clip reads as $($row.seconds) s long" }
+          if ($row.took_ms -le 0) { throw 'looking at the clip cost nothing, which cannot be true' }
+          $log = Get-ChildItem (Join-Path $home 'marsad\log') | Select-Object -First 1
+          $text = Get-Content $log.FullName -Raw
+          Write-Host "--- the day's log"; Write-Host $text
+          if ($text -notmatch 'stood down') { throw 'the log does not say why the first pass did nothing' }
+          if ($text -notmatch 'looked at') { throw 'the log does not say what it looked at' }
+          Write-Host 'the pass keeps out of the way, and looks when it does not have to'
 
       - name: keep the evidence
         if: always()
