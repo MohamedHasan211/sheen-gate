@@ -340,11 +340,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $home = Join-Path $env:RUNNER_TEMP 'marsad-home'
-          New-Item -ItemType Directory -Force (Join-Path $home 'output') | Out-Null
+          $sheenHome = Join-Path $env:RUNNER_TEMP 'marsad-home'
+          New-Item -ItemType Directory -Force (Join-Path $sheenHome 'output') | Out-Null
           # the same folder the render step produced: a project and the reel it made
-          Copy-Item (Join-Path $env:RUNNER_TEMP 'render\reel') (Join-Path $home 'output\reel1') -Recurse
-          $env:SHEEN_HOME = $home
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'render\reel') (Join-Path $sheenHome 'output\reel1') -Recurse
+          $env:SHEEN_HOME = $sheenHome
           $exe = Join-Path $env:package 'Sheen.exe'
           function Run-Pass($tag) {
             $out = Join-Path $env:RUNNER_TEMP "marsad-$tag-out.txt"
@@ -354,23 +354,23 @@ jobs:
             return (Get-Content $out -Raw)
           }
           # a render is running: the marker is what a render leaves while it works
-          Set-Content (Join-Path $home 'rendering') ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+          Set-Content (Join-Path $sheenHome 'rendering') ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
           $held = Run-Pass 'held'
           Write-Host '--- while a render runs'; Write-Host $held
           if ($held -notmatch 'stood down') { throw 'the pass did not stand down while a render was running' }
-          if (Test-Path (Join-Path $home 'marsad\reels.jsonl')) { throw 'the pass measured a reel while a render was running' }
+          if (Test-Path (Join-Path $sheenHome 'marsad\reels.jsonl')) { throw 'the pass measured a reel while a render was running' }
           # the render is over
-          Remove-Item (Join-Path $home 'rendering')
+          Remove-Item (Join-Path $sheenHome 'rendering')
           $ran = Run-Pass 'ran'
           Write-Host '--- with the machine free'; Write-Host $ran
           if ($ran -notmatch 'measured 1') { throw 'the pass did not measure the reel it was given' }
           if ($ran -notmatch 'looked at 1 clip') { throw 'the pass did not look at the footage he shot' }
-          $sight = Get-Content (Join-Path $home 'marsad\sources.jsonl') -Raw
+          $sight = Get-Content (Join-Path $sheenHome 'marsad\sources.jsonl') -Raw
           Write-Host '--- what it saw'; Write-Host $sight
           $row = $sight | ConvertFrom-Json
           if ($row.seconds -lt 1) { throw "the clip reads as $($row.seconds) s long" }
           if ($row.took_ms -le 0) { throw 'looking at the clip cost nothing, which cannot be true' }
-          $log = Get-ChildItem (Join-Path $home 'marsad\log') | Select-Object -First 1
+          $log = Get-ChildItem (Join-Path $sheenHome 'marsad\log') | Select-Object -First 1
           $text = Get-Content $log.FullName -Raw
           Write-Host "--- the day's log"; Write-Host $text
           if ($text -notmatch 'stood down') { throw 'the log does not say why the first pass did nothing' }
