@@ -58,3 +58,4 @@ jobs:
 # re-run trigger: the window now draws with its own renderer
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
+# re-run: action packed from the start, centred in its own column
