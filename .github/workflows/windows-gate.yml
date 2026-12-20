@@ -16,10 +16,10 @@ on:
         default: ""
 
 env:
-  VERSION: "1.3.0"
-  ZIP_BYTES: "87342722"
-  ZIP_SHA256: "f59b406dfd080998714426448ccbb013742f18f334dd096aaacbe30534e9c1ff"
-  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.3.0/sheen-1.3.0-windows.zip"
+  VERSION: "1.3.1"
+  ZIP_BYTES: "87344807"
+  ZIP_SHA256: "89152da8f7fd826b491cde2379fdfb0d874405f55c7b7a3e68811b22b6302b3b"
+  ZIP_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.3.1/sheen-1.3.1-windows.zip"
   OLD_URL: "https://github.com/MohamedHasan211/sheen-releases/releases/download/v1.2.6/sheen-1.2.6-windows.zip"
 
 jobs:
@@ -181,6 +181,27 @@ jobs:
       # What he will actually do: install with the line, once, and from then on press one button.
       # 1.2.6 is not the starting point - it has no updater in it at all, the button was born in
       # 1.2.7 - so the journey tested here starts at the package under test.
+      # He asked for the marsad to run by itself, starting with the laptop, without opening
+      # anything. That is the install line's job now, so this is the step that proves a fresh
+      # Windows machine has the task after the line runs and nothing else.
+      - name: a fresh install leaves the marsad registered and catching up
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP ('marsad-reg-' + [guid]::NewGuid().ToString('N'))
+          $env:SHEEN_INSTALL_TO = $dir
+          & (Join-Path $env:GITHUB_WORKSPACE 'install-line.ps1')
+          Remove-Item Env:\SHEEN_INSTALL_TO
+          $xml = $null
+          try { $xml = Export-ScheduledTask -TaskName 'Sheen Marsad' } catch { throw "no marsad task after the install line: $_" }
+          Write-Host '--- the task the install line left'; Write-Host $xml
+          if ($xml -notmatch [regex]::Escape((Join-Path $dir 'Sheen.exe'))) { throw 'the task does not point at the exe that was just installed' }
+          if ($xml -notmatch 'PT30M') { throw 'the task does not repeat every thirty minutes' }
+          if ($xml -notmatch '<StartWhenAvailable>true</StartWhenAvailable>') { throw 'the task will not catch up after the laptop was asleep' }
+          if ($xml -notmatch 'marsad') { throw 'the task does not run the marsad at all' }
+          schtasks /Delete /TN 'Sheen Marsad' /F | Out-Null
+          Write-Host 'a fresh install has the marsad registered, every thirty minutes, and it catches up'
+
       - name: the install line, then one click
         shell: pwsh
         run: |
