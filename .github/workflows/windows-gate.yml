@@ -195,12 +195,16 @@ jobs:
           $v = Get-Content (Join-Path $nextDir 'version.json') -Raw | ConvertFrom-Json
           $v.version = '1.3.0'
           $v | ConvertTo-Json | Set-Content (Join-Path $nextDir 'version.json') -Encoding utf8
-          $nextZip = Join-Path $env:RUNNER_TEMP 'sheen-1.3.0-windows.zip'
+          $nextZip = Join-Path $env:RUNNER_TEMP "sheen-$($env:VERSION)-windows.zip"
+          # a manifest that says the version we are already running is not an update at all: the
+          # updater exits 0 without touching anything, which is correct and is not what these
+          # cases are testing. The crafted manifests name a version that is always newer.
+          $nextVer = '99.0.0'
           Compress-Archive -Path $nextDir -DestinationPath $nextZip -Force
           $nextBytes = (Get-Item $nextZip).Length
           $nextSha = (Get-FileHash $nextZip -Algorithm SHA256).Hash.ToLower()
           $mf = Join-Path $env:RUNNER_TEMP 'manifest-next.json'
-          @{ version = '1.3.0'; url = ('file:///' + ($nextZip -replace '\\', '/')); sha256 = $nextSha; bytes = [int64]$nextBytes } | ConvertTo-Json | Set-Content $mf -Encoding utf8
+          @{ version = $nextVer; url = ('file:///' + ($nextZip -replace '\\', '/')); sha256 = $nextSha; bytes = [int64]$nextBytes } | ConvertTo-Json | Set-Content $mf -Encoding utf8
           $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
 
           # 1. install with the line, into an empty folder
@@ -254,16 +258,20 @@ jobs:
           }
           $dir0 = Fresh
           $want = (Get-FileHash (Join-Path $dir0 'Sheen.exe') -Algorithm SHA256).Hash
-          $nextZip = Join-Path $env:RUNNER_TEMP 'sheen-1.3.0-windows.zip'
+          $nextZip = Join-Path $env:RUNNER_TEMP "sheen-$($env:VERSION)-windows.zip"
+          # a manifest that says the version we are already running is not an update at all: the
+          # updater exits 0 without touching anything, which is correct and is not what these
+          # cases are testing. The crafted manifests name a version that is always newer.
+          $nextVer = '99.0.0'
           $nextBytes = (Get-Item $nextZip).Length
           $nextSha = (Get-FileHash $nextZip -Algorithm SHA256).Hash.ToLower()
           $url = 'file:///' + ($nextZip -replace '\\', '/')
 
           $cases = @(
-            @{ name = 'no sha256'; json = (@{ version = '1.3.0'; url = $url; bytes = [int64]$nextBytes } | ConvertTo-Json) },
-            @{ name = 'a sha256 that is wrong'; json = (@{ version = '1.3.0'; url = $url; sha256 = ('0' * 64); bytes = [int64]$nextBytes } | ConvertTo-Json) },
-            @{ name = 'a byte count that is wrong'; json = (@{ version = '1.3.0'; url = $url; sha256 = $nextSha; bytes = 12345 } | ConvertTo-Json) },
-            @{ name = 'a url that is not there'; json = (@{ version = '1.3.0'; url = 'file:///nowhere/nothing.zip'; sha256 = $nextSha; bytes = [int64]$nextBytes } | ConvertTo-Json) }
+            @{ name = 'no sha256'; json = (@{ version = $nextVer; url = $url; bytes = [int64]$nextBytes } | ConvertTo-Json) },
+            @{ name = 'a sha256 that is wrong'; json = (@{ version = $nextVer; url = $url; sha256 = ('0' * 64); bytes = [int64]$nextBytes } | ConvertTo-Json) },
+            @{ name = 'a byte count that is wrong'; json = (@{ version = $nextVer; url = $url; sha256 = $nextSha; bytes = 12345 } | ConvertTo-Json) },
+            @{ name = 'a url that is not there'; json = (@{ version = $nextVer; url = 'file:///nowhere/nothing.zip'; sha256 = $nextSha; bytes = [int64]$nextBytes } | ConvertTo-Json) }
           )
           foreach ($c in $cases) {
             $dir = Fresh
@@ -280,7 +288,7 @@ jobs:
 
           $dir = Fresh
           $mf = Join-Path $env:RUNNER_TEMP 'mf-killed.json'
-          Set-Content -Path $mf -Value (@{ version = '1.3.0'; url = $url; sha256 = $nextSha; bytes = [int64]$nextBytes } | ConvertTo-Json) -Encoding utf8
+          Set-Content -Path $mf -Value (@{ version = $nextVer; url = $url; sha256 = $nextSha; bytes = [int64]$nextBytes } | ConvertTo-Json) -Encoding utf8
           $env:SHEEN_MANIFEST_URL = 'file:///' + ($mf -replace '\\', '/')
           $p = Start-Process -FilePath (Join-Path $dir 'Sheen.exe') -ArgumentList 'update' -WorkingDirectory $dir -PassThru -NoNewWindow
           Start-Sleep -Milliseconds 900
