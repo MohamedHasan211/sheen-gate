@@ -82,7 +82,10 @@ jobs:
           # and a music bed chosen, so the settings screen has something to show that the empty one
           # cannot
           Set-Content -Path seeded\bed.mp3 -Value 'x'
-          $prefs = "{ `"music`": `"$seededPath\\bed.mp3`", `"music_level`": 0.0, `"out_dir`": `"`" }"
+          # the path goes through ConvertTo-Json so its own backslashes are escaped: a hand-built
+          # JSON string with Windows paths in it is not JSON, and the screen quietly showed the
+          # defaults instead - which is how this assertion first failed
+          $prefs = @{ music = (Join-Path $seededPath 'bed.mp3'); music_level = 0.0; out_dir = '' } | ConvertTo-Json
           [System.IO.File]::WriteAllText((Join-Path $seededPath 'settings.json'), $prefs)
           $env:SHEEN_HOME = $seededPath
           Draw 'settings-seeded.png' '1'
