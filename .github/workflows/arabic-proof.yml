@@ -117,3 +117,4 @@ jobs:
 # re-run: right-aligned arabic
 # re-run: the row action pinned to the left edge and centred
 # re-run: action packed from the start, centred in its own column
+# re-run: two paint passes so the first frame is not empty
