@@ -41,3 +41,4 @@ jobs:
         with:
           name: arabic-proof
           path: slint-arabic-proof.png
+# re-run trigger: the window now draws with its own renderer
